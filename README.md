@@ -109,6 +109,16 @@ npm test
 npm run build
 ```
 
+## Model evaluation
+
+Run `python backend/train_models.py` to generate a deterministic 80/20 random holdout report. The script fits preprocessing and evaluation models on the training partition only, then reports:
+
+- Linear-regression MAE, RMSE and R² on held-out synthetic rows.
+- Decision-tree agreement with held-out K-Means assignments (model fidelity, not ground-truth classification accuracy).
+- A KNN feature-space retrieval-distance diagnostic (not a predictive score).
+
+After evaluation, serving artifacts are refit on all synthetic rows. The dashboard retains the held-out evaluation report; it does not report training-set fit as validation. This random split checks recovery of the simulator's patterns only. It is not a time-based test, independent city validation, or evidence of performance on real traffic.
+
 ## Model and data limitations
 
 - The model dataset is simulated and seeded for reproducibility; it does not represent measured traffic in any particular city.\n- Model comparison metrics are intentionally marked as pending until the training pipeline produces reproducible held-out results. Do not treat training-set fit or nearest-neighbour similarity as real-world predictive accuracy.
