@@ -12,7 +12,7 @@ FlowSight combines OpenStreetMap road context with a React dashboard and a Flask
 - Editable traffic scenario: hour, vehicle volume, speed, rainfall, incidents and open lanes.
 - K-Means traffic segments, KNN nearest-record retrieval, a decision-tree group explainer and linear regression contributions.
 - Lane-closure scenario comparison, comparable-record table and JSON export.
-- Input validation and a manual-analysis fallback when the public road lookup is unavailable.
+- Input validation and a manual-analysis fallback when the public road lookup is unavailable.\n- Superseded map lookups are cancelled so a slower response for an old location cannot replace the latest selection.\n- Model benchmark values are explicitly marked pending until a reproducible held-out evaluation is generated; no unverified accuracy claims are displayed.
 - Backend and frontend test suites plus GitHub Actions CI.
 
 ## Stack
@@ -111,7 +111,7 @@ npm run build
 
 ## Model and data limitations
 
-- The model dataset is simulated and seeded for reproducibility; it does not represent measured traffic in any particular city.
+- The model dataset is simulated and seeded for reproducibility; it does not represent measured traffic in any particular city.\n- Model comparison metrics are intentionally marked as pending until the training pipeline produces reproducible held-out results. Do not treat training-set fit or nearest-neighbour similarity as real-world predictive accuracy.
 - K-Means labels are descriptive clusters. The decision tree is a simplified explainer and may disagree with the most common nearest-neighbour group.
 - Linear contributions describe associations in the fitted synthetic model, not causality.
 - OpenStreetMap provides road geometry and mapped tags, not live traffic conditions. Lane tags may be absent, outdated or ambiguous.
