@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PRESETS, FIELDS, GROUPS, MODEL_COMPARISON, analyzeTraffic, number } from './traffic.js';
 import IndiaRoadMap from './IndiaRoadMap.jsx';
 
@@ -22,6 +22,7 @@ export default function App() {
   const [mapStatus, setMapStatus] = useState('Choose a city or select a road on the map.');
   const [selectedGroup, setSelectedGroup] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const mapRequest = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,14 +44,24 @@ export default function App() {
     setSelectedGroup(''); setSelectedRecord(null);
   }
   async function loadRoads(point = city) {
+    mapRequest.current?.abort();
+    const controller = new AbortController();
+    mapRequest.current = controller;
     setMapStatus('Looking up mapped roads…'); setRoads([]); setRoad(null);
     try {
-      const res = await fetch('/api/map/roads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lat:point.lat,lon:point.lon}) });
-      const data = await res.json();
+      const res = await fetch('/api/map/roads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lat:point.lat,lon:point.lon}), signal:controller.signal });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Road lookup unavailable.');
-      setRoads(data.roads || []); setMapStatus((data.roads || []).length ? 'Select a mapped road to inspect its tags.' : 'No roads returned. You can still use manual inputs.');
-    } catch (e) { setMapStatus(e.message + ' Manual traffic scenarios remain available.'); }
+      if (mapRequest.current !== controller) return;
+      setRoads(Array.isArray(data.roads) ? data.roads : []);
+      setMapStatus((data.roads || []).length ? 'Select a mapped road to inspect its tags.' : 'No roads returned. You can still use manual inputs.');
+    } catch (e) {
+      if (e.name !== 'AbortError' && mapRequest.current === controller) setMapStatus(e.message + ' Manual traffic scenarios remain available.');
+    } finally {
+      if (mapRequest.current === controller) mapRequest.current = null;
+    }
   }
+  useEffect(() => () => mapRequest.current?.abort(), []);
   function exportScenario() {
     const payload = { version:1, created_at:new Date().toISOString(), purpose:'User-entered scenario; not live traffic or navigation advice', location:{city:city.name,lat:city.lat,lon:city.lon,road:road?.name || null,osm_way_id:road?.id || null}, map_source:'OpenStreetMap contributors; verify lane tags locally', traffic, reference, total_lanes:totalLanes, sample_size:sampleSize, analysis_source:'Simulated traffic observations', analysis:analysis?.lane_plan || null };
     const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
@@ -64,7 +75,7 @@ export default function App() {
       <div className="layout">
         <aside className="sidebar">
           <section className="panel"><div className="section-heading"><span>01</span><div><h2>Choose a road area</h2><p>Map geometry is real when the provider responds.</p></div></div>
-            <label className="field-label" htmlFor="city">City shortcut</label><select id="city" value={city.name} onChange={e=>{const cities={'Nagpur':[21.1458,79.0882],'Pune':[18.5204,73.8567],'Mumbai':[19.076,72.8777],'New Delhi':[28.6139,77.209],'Bengaluru':[12.9716,77.5946],'Hyderabad':[17.385,78.4867],'Chennai':[13.0827,80.2707]};const [lat,lon]=cities[e.target.value];const next={name:e.target.value,lat,lon};setCity(next);setRoad(null);setRoads([]);setMapStatus('City changed. Look up nearby roads when ready.');}}>{['Nagpur','Pune','Mumbai','New Delhi','Bengaluru','Hyderabad','Chennai'].map(c=><option key={c}>{c}</option>)}</select>
+            <label className="field-label" htmlFor="city">City shortcut</label><select id="city" value={city.name} onChange={e=>{const cities={'Nagpur':[21.1458,79.0882],'Pune':[18.5204,73.8567],'Mumbai':[19.076,72.8777],'New Delhi':[28.6139,77.209],'Bengaluru':[12.9716,77.5946],'Hyderabad':[17.385,78.4867],'Chennai':[13.0827,80.2707]};const [lat,lon]=cities[e.target.value];const next={name:e.target.value,lat,lon};mapRequest.current?.abort();setCity(next);setRoad(null);setRoads([]);setMapStatus('City changed. Look up nearby roads when ready.');}}>{['Nagpur','Pune','Mumbai','New Delhi','Bengaluru','Hyderabad','Chennai'].map(c=><option key={c}>{c}</option>)}</select>
             <button className="secondary-button full" onClick={()=>loadRoads()}>Find nearby mapped roads</button><p className="helper">{mapStatus}</p>
             {roads.length>0&&<label className="field-label">Mapped roads<select value={road?.id || ''} onChange={e=>setRoad(roads.find(r=>String(r.id)===e.target.value)||null)}><option value="">Choose road</option>{roads.map(r=><option key={r.id} value={r.id}>{r.name} · {r.kind}</option>)}</select></label>}
             {road&&<div className="road-card"><strong>{road.name}</strong><span>{road.kind} · {road.lanes ?? 'Lane count not mapped'} lanes</span><a href={road.osm_url} target="_blank" rel="noreferrer">OpenStreetMap details ↗</a><p>OSM lane tags can be missing or outdated. Confirm the real road layout.</p></div>}
@@ -78,7 +89,7 @@ export default function App() {
           </section>
         </aside>
         <div className="content">
-          <section className="map-panel"><div className="panel-head"><div><span className="eyebrow">GEOGRAPHIC CONTEXT</span><h2>{city.name} road explorer</h2></div><span className="map-badge">OSM · ROAD GEOMETRY</span></div><IndiaRoadMap center={city} roads={roads} selectedRoad={road} onRoadSelect={setRoad} onLocationChange={p=>{setCity({...city,lat:p.lat,lon:p.lon,name:'Pinned location'});setRoad(null);}}/><div className="map-caption"><span>● {city.name} · {city.lat.toFixed(4)}, {city.lon.toFixed(4)}</span><span>Road data may be unavailable during provider timeouts.</span></div></section>
+          <section className="map-panel"><div className="panel-head"><div><span className="eyebrow">GEOGRAPHIC CONTEXT</span><h2>{city.name} road explorer</h2></div><span className="map-badge">OSM · ROAD GEOMETRY</span></div><IndiaRoadMap center={city} roads={roads} selectedRoad={road} onRoadSelect={setRoad} onLocationChange={p=>{mapRequest.current?.abort();setCity({...city,lat:p.lat,lon:p.lon,name:'Pinned location'});setRoad(null);setRoads([]);setMapStatus('Location changed. Look up roads for this point.');}}/><div className="map-caption"><span>● {city.name} · {city.lat.toFixed(4)}, {city.lon.toFixed(4)}</span><span>Road data may be unavailable during provider timeouts.</span></div></section>
           <div className="results-head"><div><span className="eyebrow">LIVE SCENARIO ANALYSIS</span><h2>Your traffic snapshot</h2></div><span className={busy?'status-pill loading':'status-pill'}>{busy?'Updating analysis':'Scenario ready'}</span></div>
           {error&&<div className="error-box" role="alert">{error}<p>Run the model training command and ensure Flask is running.</p></div>}
           {busy&&!analysis&&<div className="loading-panel">Finding comparable traffic records…</div>}
@@ -88,7 +99,7 @@ export default function App() {
           <section className="panel"><div className="section-heading"><span>04</span><div><h2>Comparable observations</h2><p>Nearest examples from the simulated dataset—not measurements from the selected road.</p></div></div><div className="table-wrap"><table><thead><tr><th>Record</th><th>Group</th><th>Speed</th><th>Delay</th><th>Detail</th></tr></thead><tbody>{visibleMatches.map(r=><tr key={r.record_id} className={selectedRecord===r.record_id?'selected-row':''}><td>#{r.record_id}<small>{r.road_zone} · {String(r.hour).padStart(2,'0')}:00</small></td><td>{GROUPS[r.segment_name]?.label||r.segment_name}</td><td>{number(r.average_speed_kmph)} km/h</td><td>{number(r.delay_minutes)} min</td><td><button className="text-button" onClick={()=>setSelectedRecord(selectedRecord===r.record_id?null:r.record_id)}>Details</button></td></tr>)}</tbody></table></div>{selectedRecord&&(()=>{const r=analysis.matches.find(x=>x.record_id===selectedRecord);return r&&<div className="record-detail"><strong>Record #{r.record_id} · {r.road_zone}</strong><p>{r.traffic_volume} vehicles · {r.rainfall_mm} mm rainfall · {r.incidents} incidents · {r.road_lanes} lanes</p><small>Similarity distance: {r.similarity_distance}. Smaller means closer in standardized input features.</small><button className="text-button" onClick={()=>{setTraffic(Object.fromEntries(FIELDS.map(f=>[f.key,r[f.key]])));setTotalLanes(r.road_lanes);setSelectedRecord(null);setSelectedGroup('');}}>Use this record as input</button></div>})()}</section>
           <section className="panel"><div className="section-heading"><span>05</span><div><h2>Explain the group</h2><p>Decision-tree rules provide a compact explanation of the current inputs.</p></div></div><div className="tree-result"><strong>{analysis.tree.segment_name}</strong>{analysis.tree.rules.map((rule,i)=><p key={i}>↳ {rule.text}</p>)}</div><p className="footnote">The decision tree approximates K-Means labels and can differ from the most common group among the nearest records.</p></section>
           <section className="panel"><div className="section-heading"><span>06</span><div><h2>Delay contribution vs reference</h2><p>Linear-model associations for changes from the chosen example.</p></div></div><label className="field-label" htmlFor="reference">Reference scenario</label><select id="reference" value={Object.keys(PRESETS).find(k=>JSON.stringify(PRESETS[k])===JSON.stringify(reference))||'custom'} onChange={e=>setReference(PRESETS[e.target.value]?{...PRESETS[e.target.value]}:{...traffic})}><option value="custom">Current values (zero difference)</option>{Object.keys(PRESETS).map(p=><option key={p}>{p}</option>)}</select><div className="contribution-list">{analysis.contributions.map(f=><div className="contribution-row" key={f.feature}><span>{f.label}<small>{f.reference} → {f.current} {f.unit}</small></span><strong className={f.minutes>0?'positive':f.minutes<0?'negative':''}>{f.minutes>0?'+':''}{number(f.minutes,2)} min</strong></div>)}</div><p className="footnote">These are fitted model associations on simulated data, not proof of cause or a prediction of an actual journey.</p></section>
-          <section className="panel"><div className="section-heading"><span>07</span><div><h2>Model comparison</h2><p>Held-out benchmark results reported by the project.</p></div></div><div className="model-list">{MODEL_COMPARISON.map(m=><div key={m.model} className="model-row"><div><strong>{m.model}</strong><p>{m.role}</p></div><span>{m.metric}</span></div>)}</div></section>
+          <section className="panel"><div className="section-heading"><span>07</span><div><h2>Model roles and validation</h2><p>Current capabilities and honest evaluation status.</p></div></div><div className="model-list">{MODEL_COMPARISON.map(m=><div key={m.model} className="model-row"><div><strong>{m.model}</strong><p>{m.role}</p></div><span>{m.metric}</span></div>)}</div></section>
           </>}
         </div>
       </div>
