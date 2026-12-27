@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PRESETS, FIELDS, GROUPS, MODEL_COMPARISON, analyzeTraffic, number } from './traffic.js';
 import IndiaRoadMap from './IndiaRoadMap.jsx';
 
@@ -22,6 +22,7 @@ export default function App() {
   const [mapStatus, setMapStatus] = useState('Choose a city or select a road on the map.');
   const [selectedGroup, setSelectedGroup] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const mapRequest = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,14 +44,24 @@ export default function App() {
     setSelectedGroup(''); setSelectedRecord(null);
   }
   async function loadRoads(point = city) {
+    mapRequest.current?.abort();
+    const controller = new AbortController();
+    mapRequest.current = controller;
     setMapStatus('Looking up mapped roads…'); setRoads([]); setRoad(null);
     try {
-      const res = await fetch('/api/map/roads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lat:point.lat,lon:point.lon}) });
-      const data = await res.json();
+      const res = await fetch('/api/map/roads', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({lat:point.lat,lon:point.lon}), signal:controller.signal });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Road lookup unavailable.');
-      setRoads(data.roads || []); setMapStatus((data.roads || []).length ? 'Select a mapped road to inspect its tags.' : 'No roads returned. You can still use manual inputs.');
-    } catch (e) { setMapStatus(e.message + ' Manual traffic scenarios remain available.'); }
+      if (mapRequest.current !== controller) return;
+      setRoads(Array.isArray(data.roads) ? data.roads : []);
+      setMapStatus((data.roads || []).length ? 'Select a mapped road to inspect its tags.' : 'No roads returned. You can still use manual inputs.');
+    } catch (e) {
+      if (e.name !== 'AbortError' && mapRequest.current === controller) setMapStatus(e.message + ' Manual traffic scenarios remain available.');
+    } finally {
+      if (mapRequest.current === controller) mapRequest.current = null;
+    }
   }
+  useEffect(() => () => mapRequest.current?.abort(), []);
   function exportScenario() {
     const payload = { version:1, created_at:new Date().toISOString(), purpose:'User-entered scenario; not live traffic or navigation advice', location:{city:city.name,lat:city.lat,lon:city.lon,road:road?.name || null,osm_way_id:road?.id || null}, map_source:'OpenStreetMap contributors; verify lane tags locally', traffic, reference, total_lanes:totalLanes, sample_size:sampleSize, analysis_source:'Simulated traffic observations', analysis:analysis?.lane_plan || null };
     const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
@@ -64,7 +75,7 @@ export default function App() {
       <div className="layout">
         <aside className="sidebar">
           <section className="panel"><div className="section-heading"><span>01</span><div><h2>Choose a road area</h2><p>Map geometry is real when the provider responds.</p></div></div>
-            <label className="field-label" htmlFor="city">City shortcut</label><select id="city" value={city.name} onChange={e=>{const cities={'Nagpur':[21.1458,79.0882],'Pune':[18.5204,73.8567],'Mumbai':[19.076,72.8777],'New Delhi':[28.6139,77.209],'Bengaluru':[12.9716,77.5946],'Hyderabad':[17.385,78.4867],'Chennai':[13.0827,80.2707]};const [lat,lon]=cities[e.target.value];const next={name:e.target.value,lat,lon};setCity(next);setRoad(null);setRoads([]);setMapStatus('City changed. Look up nearby roads when ready.');}}>{['Nagpur','Pune','Mumbai','New Delhi','Bengaluru','Hyderabad','Chennai'].map(c=><option key={c}>{c}</option>)}</select>
+            <label className="field-label" htmlFor="city">City shortcut</label><select id="city" value={city.name} onChange={e=>{const cities={'Nagpur':[21.1458,79.0882],'Pune':[18.5204,73.8567],'Mumbai':[19.076,72.8777],'New Delhi':[28.6139,77.209],'Bengaluru':[12.9716,77.5946],'Hyderabad':[17.385,78.4867],'Chennai':[13.0827,80.2707]};const [lat,lon]=cities[e.target.value];const next={name:e.target.value,lat,lon};mapRequest.current?.abort();setCity(next);setRoad(null);setRoads([]);setMapStatus('City changed. Look up nearby roads when ready.');}}>{['Nagpur','Pune','Mumbai','New Delhi','Bengaluru','Hyderabad','Chennai'].map(c=><option key={c}>{c}</option>)}</select>
             <button className="secondary-button full" onClick={()=>loadRoads()}>Find nearby mapped roads</button><p className="helper">{mapStatus}</p>
             {roads.length>0&&<label className="field-label">Mapped roads<select value={road?.id || ''} onChange={e=>setRoad(roads.find(r=>String(r.id)===e.target.value)||null)}><option value="">Choose road</option>{roads.map(r=><option key={r.id} value={r.id}>{r.name} · {r.kind}</option>)}</select></label>}
             {road&&<div className="road-card"><strong>{road.name}</strong><span>{road.kind} · {road.lanes ?? 'Lane count not mapped'} lanes</span><a href={road.osm_url} target="_blank" rel="noreferrer">OpenStreetMap details ↗</a><p>OSM lane tags can be missing or outdated. Confirm the real road layout.</p></div>}
@@ -78,7 +89,7 @@ export default function App() {
           </section>
         </aside>
         <div className="content">
-          <section className="map-panel"><div className="panel-head"><div><span className="eyebrow">GEOGRAPHIC CONTEXT</span><h2>{city.name} road explorer</h2></div><span className="map-badge">OSM · ROAD GEOMETRY</span></div><IndiaRoadMap center={city} roads={roads} selectedRoad={road} onRoadSelect={setRoad} onLocationChange={p=>{setCity({...city,lat:p.lat,lon:p.lon,name:'Pinned location'});setRoad(null);}}/><div className="map-caption"><span>● {city.name} · {city.lat.toFixed(4)}, {city.lon.toFixed(4)}</span><span>Road data may be unavailable during provider timeouts.</span></div></section>
+          <section className="map-panel"><div className="panel-head"><div><span className="eyebrow">GEOGRAPHIC CONTEXT</span><h2>{city.name} road explorer</h2></div><span className="map-badge">OSM · ROAD GEOMETRY</span></div><IndiaRoadMap center={city} roads={roads} selectedRoad={road} onRoadSelect={setRoad} onLocationChange={p=>{mapRequest.current?.abort();setCity({...city,lat:p.lat,lon:p.lon,name:'Pinned location'});setRoad(null);setRoads([]);setMapStatus('Location changed. Look up roads for this point.');}}/><div className="map-caption"><span>● {city.name} · {city.lat.toFixed(4)}, {city.lon.toFixed(4)}</span><span>Road data may be unavailable during provider timeouts.</span></div></section>
           <div className="results-head"><div><span className="eyebrow">LIVE SCENARIO ANALYSIS</span><h2>Your traffic snapshot</h2></div><span className={busy?'status-pill loading':'status-pill'}>{busy?'Updating analysis':'Scenario ready'}</span></div>
           {error&&<div className="error-box" role="alert">{error}<p>Run the model training command and ensure Flask is running.</p></div>}
           {busy&&!analysis&&<div className="loading-panel">Finding comparable traffic records…</div>}
