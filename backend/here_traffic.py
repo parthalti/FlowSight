@@ -14,7 +14,8 @@ TIMEOUT_SECONDS = 10
 MAX_RESPONSE_BYTES = 5_000_000
 CACHE_TTL_SECONDS = 60
 _cache = {}
-_cache_lock = threading.Lock()\n_last_request_at = 0.0
+_cache_lock = threading.Lock()
+_last_request_at = 0.0
 
 
 class TrafficNotConfigured(Exception):
