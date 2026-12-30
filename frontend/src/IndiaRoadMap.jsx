@@ -49,7 +49,7 @@ export default function IndiaRoadMap({ center, roads = [], selectedRoad, onRoadS
       const points = (segment.geometry || []).map(([lat, lon]) => [lat, lon]);
       if (points.length < 2) return;
       const jam = segment.jam_factor;
-      const color = segment.traversability === 'closed' || jam >= 9 ? '#7f1d1d' : jam >= 6 ? '#dc2626' : jam >= 3 ? '#d97706' : '#16a34a';
+      const color = segment.traversability === 'closed' || (jam != null && jam >= 9) ? '#7f1d1d' : jam == null ? '#64748b' : jam >= 6 ? '#dc2626' : jam >= 3 ? '#d97706' : '#16a34a';
       const line = L.polyline(points, { color, weight: 6, opacity: .92, lineCap: 'round' }).addTo(map.current);
       const speed = segment.speed_kmph == null ? 'Speed unavailable' : segment.speed_kmph.toFixed(1) + ' km/h';
       const congestion = jam == null ? 'Jam factor unavailable' : 'Jam factor ' + jam.toFixed(1) + '/10';
