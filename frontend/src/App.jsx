@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PRESETS, FIELDS, GROUPS, MODEL_COMPARISON, analyzeTraffic, number } from './traffic.js';
+import { PRESETS, FIELDS, GROUPS, MODEL_COMPARISON, analyzeTraffic, fetchLiveTraffic, number } from './traffic.js';
 import IndiaRoadMap from './IndiaRoadMap.jsx';
 
 const DEFAULT = PRESETS['Morning rush'];
@@ -20,6 +20,11 @@ export default function App() {
   const [road, setRoad] = useState(null);
   const [roads, setRoads] = useState([]);
   const [mapStatus, setMapStatus] = useState('Choose a city or select a road on the map.');
+  const [trafficConfigured, setTrafficConfigured] = useState(false);
+  const [liveTraffic, setLiveTraffic] = useState(null);
+  const [liveTrafficBusy, setLiveTrafficBusy] = useState(false);
+  const [liveTrafficError, setLiveTrafficError] = useState('');
+  const liveTrafficRequest = useRef(null);
   const [selectedGroup, setSelectedGroup] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
   const mapRequest = useRef(null);
@@ -61,9 +66,30 @@ export default function App() {
       if (mapRequest.current === controller) mapRequest.current = null;
     }
   }
-  useEffect(() => () => mapRequest.current?.abort(), []);
+  useEffect(() => () => { mapRequest.current?.abort(); liveTrafficRequest.current?.abort(); }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/traffic/status', { signal: controller.signal }).then(r => r.json()).then(data => setTrafficConfigured(Boolean(data.configured))).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  async function refreshLiveTraffic(point = city) {
+    liveTrafficRequest.current?.abort();
+    const controller = new AbortController();
+    liveTrafficRequest.current = controller;
+    setLiveTrafficBusy(true); setLiveTrafficError('');
+    try {
+      const result = await fetchLiveTraffic(point, controller.signal);
+      if (liveTrafficRequest.current === controller) setLiveTraffic(result);
+    } catch (e) {
+      if (e.name !== 'AbortError' && liveTrafficRequest.current === controller) setLiveTrafficError(e.message || 'Live traffic unavailable.');
+    } finally {
+      if (liveTrafficRequest.current === controller) { liveTrafficRequest.current = null; setLiveTrafficBusy(false); }
+    }
+  }
   function exportScenario() {
-    const payload = { version:1, created_at:new Date().toISOString(), purpose:'User-entered scenario; not live traffic or navigation advice', location:{city:city.name,lat:city.lat,lon:city.lon,road:road?.name || null,osm_way_id:road?.id || null}, map_source:'OpenStreetMap contributors; verify lane tags locally', traffic, reference, total_lanes:totalLanes, sample_size:sampleSize, analysis_source:'Simulated traffic observations', analysis:analysis?.lane_plan || null };
+    const payload = { version:1, created_at:new Date().toISOString(), purpose:'User-entered scenario; not live traffic or navigation advice', location:{city:city.name,lat:city.lat,lon:city.lon,road:road?.name || null,osm_way_id:road?.id || null}, map_source:'OpenStreetMap contributors; verify lane tags locally', traffic, reference, total_lanes:totalLanes, sample_size:sampleSize, analysis_source:'Simulated traffic observations', analysis:analysis?.lane_plan || null, live_traffic_source:liveTraffic?.provider || null, live_traffic_fetched_at:liveTraffic?.fetched_at || null };
     const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json'});
     const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='flowsight-scenario.json'; a.click(); URL.revokeObjectURL(url);
   }
@@ -71,11 +97,11 @@ export default function App() {
     <header className="topbar"><a className="brand" href="#"><span className="brand-mark">F</span><span>FlowSight<small>INDIA ROAD LAB</small></span></a><div className="topbar-note"><span className="live-dot"/> EXPLORATORY TRAFFIC ANALYTICS</div></header>
     <main className="page">
       <section className="hero"><div className="eyebrow">A CLEARER VIEW OF THE ROAD</div><h1>Traffic patterns,<br/><em>made understandable.</em></h1><p>Explore road context, change a traffic scenario, and inspect what machine-learning models find in comparable observations.</p><div className="hero-tags"><span>01 · MAP CONTEXT</span><span>02 · MACHINE LEARNING</span><span>03 · EXPLAINABLE RESULTS</span></div></section>
-      <div className="notice"><strong>Data transparency</strong><span>The map uses OpenStreetMap road data when available. Traffic examples are simulated—not live congestion, navigation advice, or real travel-time forecasts.</span></div>
+      <div className="notice"><strong>Data transparency</strong><span>OpenStreetMap supplies road geometry. HERE can supply live flow and incident overlays when configured; ML comparisons still use simulated observations, not live traffic predictions.</span></div>
       <div className="layout">
         <aside className="sidebar">
           <section className="panel"><div className="section-heading"><span>01</span><div><h2>Choose a road area</h2><p>Map geometry is real when the provider responds.</p></div></div>
-            <label className="field-label" htmlFor="city">City shortcut</label><select id="city" value={city.name} onChange={e=>{const cities={'Nagpur':[21.1458,79.0882],'Pune':[18.5204,73.8567],'Mumbai':[19.076,72.8777],'New Delhi':[28.6139,77.209],'Bengaluru':[12.9716,77.5946],'Hyderabad':[17.385,78.4867],'Chennai':[13.0827,80.2707]};const [lat,lon]=cities[e.target.value];const next={name:e.target.value,lat,lon};mapRequest.current?.abort();setCity(next);setRoad(null);setRoads([]);setMapStatus('City changed. Look up nearby roads when ready.');}}>{['Nagpur','Pune','Mumbai','New Delhi','Bengaluru','Hyderabad','Chennai'].map(c=><option key={c}>{c}</option>)}</select>
+            <label className="field-label" htmlFor="city">City shortcut</label><select id="city" value={city.name} onChange={e=>{const cities={'Nagpur':[21.1458,79.0882],'Pune':[18.5204,73.8567],'Mumbai':[19.076,72.8777],'New Delhi':[28.6139,77.209],'Bengaluru':[12.9716,77.5946],'Hyderabad':[17.385,78.4867],'Chennai':[13.0827,80.2707]};const [lat,lon]=cities[e.target.value];const next={name:e.target.value,lat,lon};mapRequest.current?.abort();setCity(next);setLiveTraffic(null);setLiveTrafficError('');liveTrafficRequest.current?.abort();setRoad(null);setRoads([]);setMapStatus('City changed. Look up nearby roads when ready.');}}>{['Nagpur','Pune','Mumbai','New Delhi','Bengaluru','Hyderabad','Chennai'].map(c=><option key={c}>{c}</option>)}</select>
             <button className="secondary-button full" onClick={()=>loadRoads()}>Find nearby mapped roads</button><p className="helper">{mapStatus}</p>
             {roads.length>0&&<label className="field-label">Mapped roads<select value={road?.id || ''} onChange={e=>setRoad(roads.find(r=>String(r.id)===e.target.value)||null)}><option value="">Choose road</option>{roads.map(r=><option key={r.id} value={r.id}>{r.name} · {r.kind}</option>)}</select></label>}
             {road&&<div className="road-card"><strong>{road.name}</strong><span>{road.kind} · {road.lanes ?? 'Lane count not mapped'} lanes</span><a href={road.osm_url} target="_blank" rel="noreferrer">OpenStreetMap details ↗</a><p>OSM lane tags can be missing or outdated. Confirm the real road layout.</p></div>}
@@ -89,8 +115,9 @@ export default function App() {
           </section>
         </aside>
         <div className="content">
-          <section className="map-panel"><div className="panel-head"><div><span className="eyebrow">GEOGRAPHIC CONTEXT</span><h2>{city.name} road explorer</h2></div><span className="map-badge">OSM · ROAD GEOMETRY</span></div><IndiaRoadMap center={city} roads={roads} selectedRoad={road} onRoadSelect={setRoad} onLocationChange={p=>{mapRequest.current?.abort();setCity({...city,lat:p.lat,lon:p.lon,name:'Pinned location'});setRoad(null);setRoads([]);setMapStatus('Location changed. Look up roads for this point.');}}/><div className="map-caption"><span>● {city.name} · {city.lat.toFixed(4)}, {city.lon.toFixed(4)}</span><span>Road data may be unavailable during provider timeouts.</span></div></section>
-          <div className="results-head"><div><span className="eyebrow">LIVE SCENARIO ANALYSIS</span><h2>Your traffic snapshot</h2></div><span className={busy?'status-pill loading':'status-pill'}>{busy?'Updating analysis':'Scenario ready'}</span></div>
+          <section className="map-panel"><div className="panel-head"><div><span className="eyebrow">GEOGRAPHIC CONTEXT</span><h2>{city.name} road explorer</h2></div><span className="map-badge">OSM · ROAD GEOMETRY</span></div><IndiaRoadMap center={city} roads={roads} selectedRoad={road} liveFlow={liveTraffic?.flow || []} liveIncidents={liveTraffic?.incidents || []} onRoadSelect={setRoad} onLocationChange={p=>{mapRequest.current?.abort();setCity({...city,lat:p.lat,lon:p.lon,name:'Pinned location'});setLiveTraffic(null);setLiveTrafficError('');liveTrafficRequest.current?.abort();setRoad(null);setRoads([]);setMapStatus('Location changed. Look up roads for this point.');}}/><div className="map-caption"><span>● {city.name} · {city.lat.toFixed(4)}, {city.lon.toFixed(4)}</span><span>Road data may be unavailable during provider timeouts.</span></div></section>
+          <section className="panel traffic-panel"><div className="section-heading"><span>LIVE</span><div><h2>Real-time traffic · {city.name}</h2><p>HERE road-segment flow and incident feed. This is separate from the simulated ML dataset.</p></div></div><div className="traffic-actions"><button className="primary-button" disabled={!trafficConfigured || liveTrafficBusy} onClick={()=>refreshLiveTraffic()}>{liveTrafficBusy?'Fetching HERE data…':'Refresh live traffic'}</button><span className="helper">{trafficConfigured?'HERE API configured on backend':'Add HERE_API_KEY to the backend environment to enable live data.'}</span></div>{liveTrafficError&&<p className="traffic-alert" role="alert">{liveTrafficError}</p>}{liveTraffic&&<><div className="traffic-stats"><div><strong>{liveTraffic.flow_count}</strong><span>Flow segments</span></div><div><strong>{liveTraffic.incident_count}</strong><span>Incidents</span></div><div><strong>{liveTraffic.radius_m} m</strong><span>Search radius</span></div></div><div className="traffic-legend"><span><i className="free"/>Low jam</span><span><i className="moderate"/>Moderate</span><span><i className="heavy"/>Heavy / closed</span><span><i className="incident"/>Incident</span></div><p className="helper">Provider updated: {liveTraffic.source_updated || 'Not supplied'} · Retrieved: {new Date(liveTraffic.fetched_at).toLocaleString('en-IN')} {liveTraffic.cached?'· cached':''}</p>{liveTraffic.incidents.length>0&&<ul className="incident-list">{liveTraffic.incidents.slice(0,4).map(item=><li key={item.id}><strong>{item.type} · {item.severity}</strong><span>{item.description} — {item.name}</span></li>)}</ul>}{liveTraffic.flow.length===0&&<p className="helper">HERE returned no flow segments in this search area. This is a valid no-coverage result, not zero congestion.</p>}</>}</section>
+      <div className="results-head"><div><span className="eyebrow">LIVE SCENARIO ANALYSIS</span><h2>Your traffic snapshot</h2></div><span className={busy?'status-pill loading':'status-pill'}>{busy?'Updating analysis':'Scenario ready'}</span></div>
           {error&&<div className="error-box" role="alert">{error}<p>Run the model training command and ensure Flask is running.</p></div>}
           {busy&&!analysis&&<div className="loading-panel">Finding comparable traffic records…</div>}
           {analysis&&<><div className="metric-grid"><div className="metric-card"><span>Closest pattern</span><strong style={{color:GROUPS[analysis.summary.dominant_group]?.color}}>{GROUPS[analysis.summary.dominant_group]?.label || analysis.summary.dominant_group}</strong><small>Most common group in the sample</small></div><div className="metric-card"><span>Average recorded delay</span><strong>{number(analysis.summary.avg_delay)} <small>min</small></strong><small>Across {analysis.sample_size} similar examples</small></div><div className="metric-card"><span>Average speed</span><strong>{number(analysis.summary.avg_speed)} <small>km/h</small></strong><small>From matching observations</small></div></div>
@@ -103,7 +130,7 @@ export default function App() {
           </>}
         </div>
       </div>
-      <footer className="footer">FlowSight · India Road Lab <span>OpenStreetMap geography · simulated traffic observations · no live congestion feed</span></footer>
+      <footer className="footer">FlowSight · India Road Lab <span>OpenStreetMap geography · simulated traffic observations · HERE live traffic overlay when configured · simulated ML observations</span></footer>
     </main>
   </div>;
 }
