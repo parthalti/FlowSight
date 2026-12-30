@@ -36,3 +36,17 @@ export async function analyzeTraffic(payload, signal) {
   }
   return result;
 }
+
+export async function fetchLiveTraffic(point, signal) {
+  const response = await fetch('/api/traffic/nearby', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lat: point.lat, lon: point.lon, radius_m: 1500 }),
+    signal,
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !Array.isArray(result?.flow) || !Array.isArray(result?.incidents)) {
+    throw new Error(result?.error || 'Live traffic is unavailable. Configure the HERE API key on the backend.');
+  }
+  return result;
+}
