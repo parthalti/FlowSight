@@ -3,10 +3,10 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './roadMap.css';
 
-export default function IndiaRoadMap({ center, roads = [], selectedRoad, onRoadSelect, onLocationChange }) {
+export default function IndiaRoadMap({ center, roads = [], selectedRoad, onRoadSelect, onLocationChange, liveFlow = [], liveIncidents = [] }) {
   const element = useRef(null);
   const map = useRef(null);
-  const layers = useRef([]);
+  const layers = useRef([]);\n  const trafficLayers = useRef([]);
   useEffect(() => {
     if (!element.current || map.current) return;
     const instance = L.map(element.current, { zoomControl: true }).setView([center.lat, center.lon], 13);
@@ -40,5 +40,28 @@ export default function IndiaRoadMap({ center, roads = [], selectedRoad, onRoadS
       map.current.fitBounds(all.getBounds().pad(.12), { maxZoom: 15 });
     }
   }, [roads, selectedRoad, onRoadSelect]);
-  return <div className="road-map-wrap"><div ref={element} className="road-map" role="application" aria-label="Interactive OpenStreetMap. Click the map to choose a location."/><div className="map-instruction">Click map to choose a location · select a mapped road after lookup</div></div>;
+  useEffect(() => {
+    if (!map.current) return;
+    trafficLayers.current.forEach(layer => layer.remove());
+    trafficLayers.current = [];
+    liveFlow.forEach(segment => {
+      const points = (segment.geometry || []).map(([lat, lon]) => [lat, lon]);
+      if (points.length < 2) return;
+      const jam = segment.jam_factor;
+      const color = segment.traversability === 'closed' || jam >= 9 ? '#7f1d1d' : jam >= 6 ? '#dc2626' : jam >= 3 ? '#d97706' : '#16a34a';
+      const line = L.polyline(points, { color, weight: 6, opacity: .92, lineCap: 'round' }).addTo(map.current);
+      const speed = segment.speed_kmph == null ? 'Speed unavailable' : segment.speed_kmph.toFixed(1) + ' km/h';
+      const congestion = jam == null ? 'Jam factor unavailable' : 'Jam factor ' + jam.toFixed(1) + '/10';
+      line.bindTooltip((segment.name || 'Road segment') + ' · ' + speed + ' · ' + congestion);
+      trafficLayers.current.push(line);
+    });
+    liveIncidents.forEach(incident => {
+      const point = (incident.geometry || [])[0];
+      if (!point) return;
+      const marker = L.circleMarker(point, { radius: 7, color: '#991b1b', fillColor: '#ef4444', fillOpacity: .95, weight: 2 }).addTo(map.current);
+      marker.bindTooltip((incident.type || 'Incident') + ': ' + (incident.description || incident.name || 'Details unavailable'));
+      trafficLayers.current.push(marker);
+    });
+  }, [liveFlow, liveIncidents]);
+  return <div className="road-map-wrap"><div ref={element} className="road-map" role="application" aria-label="Interactive OpenStreetMap. Click the map to choose a location."/><div className="map-instruction">Click map to choose a location · live traffic overlay appears after HERE refresh</div></div>;
 }
