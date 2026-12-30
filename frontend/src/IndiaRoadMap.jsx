@@ -6,7 +6,8 @@ import './roadMap.css';
 export default function IndiaRoadMap({ center, roads = [], selectedRoad, onRoadSelect, onLocationChange, liveFlow = [], liveIncidents = [] }) {
   const element = useRef(null);
   const map = useRef(null);
-  const layers = useRef([]);\n  const trafficLayers = useRef([]);
+  const layers = useRef([]);
+  const trafficLayers = useRef([]);
   useEffect(() => {
     if (!element.current || map.current) return;
     const instance = L.map(element.current, { zoomControl: true }).setView([center.lat, center.lon], 13);
