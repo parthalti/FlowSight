@@ -6,6 +6,7 @@ import os
 
 import joblib
 from flask import Flask, jsonify, request, send_from_directory
+from dotenv import load_dotenv
 from werkzeug.exceptions import HTTPException
 
 from analytics import analyze, find_neighbors, validate_traffic
@@ -13,6 +14,7 @@ from map_service import nearby_roads, MapUnavailable, MapBusy
 from here_traffic import traffic_snapshot, TrafficNotConfigured, TrafficProviderError
 
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT.parent / '.env')
 BUNDLE = ROOT / "artifacts" / "traffic_analytics.joblib"
 DASH = ROOT / "artifacts" / "dashboard.json"
 FRONTEND = ROOT.parent / "frontend" / "dist"
