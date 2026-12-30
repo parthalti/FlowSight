@@ -25,6 +25,10 @@ class TrafficProviderError(Exception):
     pass
 
 
+class TrafficRateLimited(Exception):
+    pass
+
+
 def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -146,7 +150,7 @@ def traffic_snapshot(payload):
         if cached and now - cached[0] < CACHE_TTL_SECONDS:
             return {**cached[1], "cached": True}
         if now - _last_request_at < MIN_REQUEST_INTERVAL_SECONDS:
-            raise TrafficProviderError("Please wait a few seconds before requesting another traffic area.")
+            raise TrafficRateLimited("Please wait a few seconds before requesting another traffic area.")
         _last_request_at = now
     area = f"circle:{lat},{lon};r={radius}"
     params = {"in": area, "locationReferencing": "shape"}
