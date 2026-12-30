@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException
 
 from analytics import analyze, find_neighbors, validate_traffic
 from map_service import nearby_roads, MapUnavailable, MapBusy
+from here_traffic import traffic_snapshot, TrafficNotConfigured, TrafficProviderError
 
 ROOT = Path(__file__).resolve().parent
 BUNDLE = ROOT / "artifacts" / "traffic_analytics.joblib"
@@ -64,6 +65,26 @@ def similar():
         return jsonify(find_neighbors(bundle(), traffic, 5).round(3).to_dict(orient="records"))
     except ValueError as error:
         return jsonify(error=str(error)), 400
+
+
+@app.get("/api/traffic/status")
+def traffic_status():
+    configured = bool(os.environ.get("HERE_API_KEY", "").strip())
+    return jsonify(provider="HERE Traffic API v7", configured=configured,
+                   status="ready" if configured else "needs_api_key",
+                   note="The API key is read only by the backend and is never returned.")
+
+
+@app.post("/api/traffic/nearby")
+def live_traffic():
+    try:
+        return jsonify(traffic_snapshot(request.get_json()))
+    except ValueError as error:
+        return jsonify(error=str(error)), 400
+    except TrafficNotConfigured as error:
+        return jsonify(error=str(error), code="HERE_NOT_CONFIGURED"), 503
+    except TrafficProviderError as error:
+        return jsonify(error=str(error), code="HERE_PROVIDER_ERROR"), 502
 
 
 @app.get("/api/health")
