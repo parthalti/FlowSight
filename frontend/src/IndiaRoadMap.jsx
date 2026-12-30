@@ -53,7 +53,8 @@ export default function IndiaRoadMap({ center, roads = [], selectedRoad, onRoadS
       const line = L.polyline(points, { color, weight: 6, opacity: .92, lineCap: 'round' }).addTo(map.current);
       const speed = segment.speed_kmph == null ? 'Speed unavailable' : segment.speed_kmph.toFixed(1) + ' km/h';
       const congestion = jam == null ? 'Jam factor unavailable' : 'Jam factor ' + jam.toFixed(1) + '/10';
-      line.bindTooltip((segment.name || 'Road segment') + ' · ' + speed + ' · ' + congestion);
+      const confidence = segment.confidence == null ? 'Confidence unavailable' : 'Confidence ' + segment.confidence.toFixed(2);
+      line.bindTooltip((segment.name || 'Road segment') + ' · ' + speed + ' · ' + congestion + ' · ' + confidence);
       trafficLayers.current.push(line);
     });
     liveIncidents.forEach(incident => {
