@@ -131,3 +131,20 @@ After evaluation, serving artifacts are refit on all synthetic rows. The dashboa
 ## License
 
 No license has been selected. Until one is added, others should not assume the project is licensed for reuse.
+
+
+## Optional live traffic feed (HERE)
+
+FlowSight can request real-time traffic flow and incident data from HERE Traffic API v7 for the selected map point. The live overlay is independent of the synthetic ML examples: it does not retrain the models or turn their outputs into real-world predictions.
+
+1. Create a HERE Platform account and register an app in Access Manager.
+2. Create an API key for the app and enable/confirm access to HERE Traffic API v7.
+3. Copy `.env.example` to `.env` in the repository root and set `HERE_API_KEY`.
+4. Start Flask from the repository root with the environment variable loaded. For PowerShell, run `$env:HERE_API_KEY="your-key"` in that terminal before `python backend\app.py`. Do not commit `.env`, paste the key into chat, or put it in a `VITE_*` frontend variable.
+5. Open FlowSight, select a point in Nagpur, and use **Refresh live traffic**. The default search radius is 1,500 m.
+
+The backend exposes `GET /api/traffic/status` and `POST /api/traffic/nearby`. It requests HERE flow and incident endpoints server-side, normalizes speed from m/s to km/h, and returns source timestamps, confidence, jam factor, traversability and incident descriptions where supplied. The response is cached in-process for 60 seconds to reduce repeated provider requests. The map uses green/amber/red/dark-red flow lines and incident markers. No data is fabricated when HERE returns an empty area.
+
+HERE's `confidence` field distinguishes real-time probe-derived speeds from historical or speed-limit-derived values. Treat a flow record's confidence as part of its provenance, not as a guarantee of accuracy. Coverage varies by road and time. Review your HERE plan, applicable free monthly thresholds and usage charges before frequent refresh or deployment. Advanced Traffic features are intentionally not requested.
+
+If no key is configured, the live traffic control stays disabled while the rest of the simulated analytics and OSM road explorer continue to work. A provider error or empty response must never be interpreted as zero congestion.
