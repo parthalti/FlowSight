@@ -15,7 +15,8 @@
 .traffic-legend .free { background:#16a34a; }
 .traffic-legend .moderate { background:#d97706; }
 .traffic-legend .heavy { background:#dc2626; }
-.traffic-legend .unknown { background:#64748b; }\n.traffic-legend .incident { background:#991b1b; }
+.traffic-legend .unknown { background:#64748b; }
+.traffic-legend .incident { background:#991b1b; }
 .traffic-alert { color:#991b1b; background:#fff1f2; border:1px solid #fecdd3; border-radius:10px; padding:10px 12px; }
 .incident-list { padding-left:20px; display:grid; gap:8px; }
 .incident-list li { padding-left:2px; }
