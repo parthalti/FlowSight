@@ -11,7 +11,7 @@ from werkzeug.exceptions import HTTPException
 
 from analytics import analyze, find_neighbors, validate_traffic
 from map_service import nearby_roads, MapUnavailable, MapBusy
-from here_traffic import traffic_snapshot, TrafficNotConfigured, TrafficProviderError
+from here_traffic import traffic_snapshot, TrafficNotConfigured, TrafficProviderError, TrafficRateLimited
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT.parent / '.env')
@@ -85,6 +85,8 @@ def live_traffic():
         return jsonify(error=str(error)), 400
     except TrafficNotConfigured as error:
         return jsonify(error=str(error), code="HERE_NOT_CONFIGURED"), 503
+    except TrafficRateLimited as error:
+        return jsonify(error=str(error), code="HERE_RATE_LIMITED"), 429, {'Retry-After': '5'}
     except TrafficProviderError as error:
         return jsonify(error=str(error), code="HERE_PROVIDER_ERROR"), 502
 
