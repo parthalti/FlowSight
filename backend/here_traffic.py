@@ -14,7 +14,7 @@ TIMEOUT_SECONDS = 10
 MAX_RESPONSE_BYTES = 5_000_000
 CACHE_TTL_SECONDS = 60
 _cache = {}
-_cache_lock = threading.Lock()
+_cache_lock = threading.Lock()\n_last_request_at = 0.0
 
 
 class TrafficNotConfigured(Exception):
@@ -145,6 +145,9 @@ def traffic_snapshot(payload):
         cached = _cache.get(key)
         if cached and now - cached[0] < CACHE_TTL_SECONDS:
             return {**cached[1], "cached": True}
+        if now - _last_request_at < MIN_REQUEST_INTERVAL_SECONDS:
+            raise TrafficProviderError("Please wait a few seconds before requesting another traffic area.")
+        _last_request_at = now
     area = f"circle:{lat},{lon};r={radius}"
     params = {"in": area, "locationReferencing": "shape"}
     flow_payload = _request("flow", params, api_key)
