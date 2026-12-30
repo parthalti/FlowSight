@@ -1,6 +1,7 @@
 import os
 import unittest
 from unittest.mock import patch
+import here_traffic
 from here_traffic import (
     TrafficNotConfigured, normalize_flow, normalize_incidents, traffic_snapshot
 )
@@ -40,6 +41,24 @@ class HereTrafficTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 traffic_snapshot({"lat": 21.1458, "lon": 79.0882, "radius_m": 10000})
 
+
+    def test_snapshot_fetches_both_endpoints_and_caches_without_exposing_key(self):
+        flow = {"sourceUpdated": "2026-12-30T03:00:00Z", "results": [{
+            "location": {"description": {"value": "Wardha Road"}, "shape": {"links": [
+                {"points": [{"lat": 21.1, "lng": 79.1}, {"lat": 21.2, "lng": 79.2}]}
+            ]}},
+            "currentFlow": {"speed": 10, "freeFlow": 20, "jamFactor": 4, "confidence": 0.9}
+        }]}
+        incidents = {"results": []}
+        with patch.dict(os.environ, {"HERE_API_KEY": "secret-test-key"}), patch.object(here_traffic, "_request", side_effect=[flow, incidents]) as request:
+            here_traffic._cache.clear()
+            here_traffic._last_request_at = 0
+            first = here_traffic.traffic_snapshot({"lat": 21.1458, "lon": 79.0882})
+            second = here_traffic.traffic_snapshot({"lat": 21.1458, "lon": 79.0882})
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(first["flow_count"], 1)
+        self.assertTrue(second["cached"])
+        self.assertNotIn("secret-test-key", str(first))
 
 if __name__ == "__main__":
     unittest.main()
