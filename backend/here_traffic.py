@@ -13,6 +13,7 @@ BASE_URL = "https://data.traffic.hereapi.com/v7"
 TIMEOUT_SECONDS = 10
 MAX_RESPONSE_BYTES = 5_000_000
 CACHE_TTL_SECONDS = 60
+MIN_REQUEST_INTERVAL_SECONDS = 5
 _cache = {}
 _cache_lock = threading.Lock()
 _last_request_at = 0.0
@@ -132,6 +133,7 @@ def _request(endpoint, params, api_key):
 
 
 def traffic_snapshot(payload):
+    global _last_request_at
     api_key = os.environ.get("HERE_API_KEY", "").strip()
     if not api_key:
         raise TrafficNotConfigured("Live traffic is not configured. Add HERE_API_KEY to the backend environment.")
@@ -157,6 +159,8 @@ def traffic_snapshot(payload):
     params = {"in": area, "locationReferencing": "shape"}
     flow_payload = _request("flow", params, api_key)
     incidents_payload = _request("incidents", params, api_key)
+    flow = normalize_flow(flow_payload)
+    incidents = normalize_incidents(incidents_payload)
     result = {
         "provider": "HERE Traffic API v7",
         "city_context": "Nagpur, Maharashtra, India" if abs(lat - 21.1458) < 0.5 and abs(lon - 79.0882) < 0.5 else "Selected India map area",
@@ -164,10 +168,10 @@ def traffic_snapshot(payload):
         "radius_m": radius,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "source_updated": flow_payload.get("sourceUpdated"),
-        "flow": normalize_flow(flow_payload),
-        "incidents": normalize_incidents(incidents_payload),
-        "flow_count": len(flow_payload.get("results", [])),
-        "incident_count": len(incidents_payload.get("results", [])),
+        "flow": flow,
+        "incidents": incidents,
+        "flow_count": len(flow),
+        "incident_count": len(incidents),
         "cached": False,
         "data_note": "Provider-reported traffic flow and incidents. Coverage varies by road; confidence indicates whether speed is based on real-time probe data or historical/speed-limit data.",
     }
